@@ -3,67 +3,139 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AudioStitcher Pro | 320kbps</title>
+    <title>AudioStitcher Pro | MP3 320kbps</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.all.min.js"></script>
     <style>
-        :root {
-            --bg: #0f172a;
-            --surface: #1e293b;
-            --primary: #10b981;
-            --accent: #3b82f6;
-            --text: #f8fafc;
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: var(--bg);
-            color: var(--text);
-            margin: 0;
-            display: flex;
-            justify-content: center;
-            min-height: 100vh;
-            padding: 20px;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 700px;
-            background: var(--surface);
-            padding: 30px;
-            border-radius: 24px;
-            box-shadow: 0 20px 50px rgba(0,0,0,0.4);
-        }
-
-        h1 { text-align: center; background: linear-gradient(45deg, var(--primary), var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 30px; }
-
-        .input-box {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 20px;
-        }
-
-        input[type="text"] {
-            flex: 1;
-            padding: 12px;
-            border-radius: 10px;
-            border: 1px solid #475569;
-            background: #0f172a;
-            color: white;
-        }
-
-        .btn {
-            padding: 12px 20px;
-            border-radius: 10px;
-            border: none;
-            font-weight: bold;
-            cursor: pointer;
-            transition: 0.3s;
-        }
-
+        :root { --bg: #0f172a; --card: #1e293b; --primary: #10b981; --text: #f8fafc; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 20px; margin: 0; }
+        .container { width: 100%; max-width: 600px; background: var(--card); padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        h1 { text-align: center; color: var(--primary); margin-bottom: 25px; }
+        .input-group { display: flex; gap: 10px; margin-bottom: 20px; }
+        input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: white; }
+        .btn { padding: 12px 20px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; }
         .btn-yt { background: #ef4444; color: white; }
-        .btn-file { background: #475569; color: white; width: 100%; margin-bottom: 20px; }
-        .btn-merge { background: var(--primary); color: var(--bg); width: 100%; font-size: 1.1rem; }
+        .btn-file { background: #475569; color: white; width: 100%; margin-bottom: 15px; }
+        .btn-merge { background: var(--primary); color: #0f172a; width: 100%; font-size: 1.1rem; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        #trackList { list-style: none; padding: 0; margin: 20px 0; }
+        .track-item { background: #334155; padding: 15px; margin-bottom: 8px; border-radius: 10px; display: flex; justify-content: space-between; cursor: grab; }
+        .status { text-align: center; font-size: 0.9rem; color: #94a3b8; margin-top: 15px; }
+        .progress-container { height: 6px; background: #0f172a; border-radius: 3px; margin-top: 10px; display: none; overflow: hidden; }
+        .progress-bar { height: 100%; background: var(--primary); width: 0%; transition: 0.1s; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>AudioStitcher Pro</h1>
+    <div class="input-group">
+        <input type="text" id="ytUrl" placeholder="Link do YouTube...">
+        <button class="btn btn-yt" onclick="addFromYoutube()">Dodaj z YT</button>
+    </div>
+    <button class="btn btn-file" onclick="document.getElementById('fileInput').click()">+ Dodaj pliki MP3 z dysku</button>
+    <input type="file" id="fileInput" multiple accept="audio/mpeg" style="display:none">
+    
+    <div id="trackList"></div>
+    
+    <button id="mergeBtn" class="btn btn-merge" disabled onclick="processAudio()">POŁĄCZ W ALBUM (320kbps)</button>
+    
+    <div id="status" class="status">Czekam na utwory...</div>
+    <div class="progress-container" id="pContainer"><div class="progress-bar" id="pBar"></div></div>
+</div>
+
+<script>
+    const API = "https://audio-server-hzs8.onrender.com/download?url=";
+    let tracks = [];
+
+    new Sortable(document.getElementById('trackList'), {
+        animation: 150,
+        onEnd: () => {
+            const ids = Array.from(document.getElementById('trackList').children).map(el => el.dataset.id);
+            tracks = ids.map(id => tracks.find(t => t.id === id));
+        }
+    });
+
+    document.getElementById('fileInput').onchange = (e) => {
+        for (let f of e.target.files) tracks.push({ id: Math.random().toString(36).substr(2,9), name: f.name, blob: f });
+        render();
+    };
+
+    async function addFromYoutube() {
+        const input = document.getElementById('ytUrl');
+        const url = input.value.trim();
+        if (!url) return;
+        document.getElementById('status').innerText = "Pobieranie z YouTube...";
+        try {
+            const res = await fetch(API + encodeURIComponent(url));
+            if (!res.ok) throw new Error();
+            const b = await res.blob();
+            tracks.push({ id: Math.random().toString(36).substr(2,9), name: "YT: " + url.slice(-11), blob: b });
+            render();
+            document.getElementById('status').innerText = "Dodano!";
+            input.value = "";
+        } catch { document.getElementById('status').innerText = "Błąd serwera. Spróbuj za chwilę."; }
+    }
+
+    function render() {
+        document.getElementById('trackList').innerHTML = tracks.map(t => `<div class="track-item" data-id="${t.id}"><span>☰ ${t.name}</span><small>MP3</small></div>`).join('');
+        document.getElementById('mergeBtn').disabled = tracks.length < 1;
+    }
+
+    async function processAudio() {
+        const status = document.getElementById('status');
+        const pBar = document.getElementById('pBar');
+        document.getElementById('pContainer').style.display = "block";
+        status.innerText = "Dekodowanie plików...";
+        
+        const ctx = new AudioContext();
+        let buffers = [];
+        
+        for (let i = 0; i < tracks.length; i++) {
+            const ab = await tracks[i].blob.arrayBuffer();
+            const decoded = await ctx.decodeAudioData(ab);
+            buffers.push(decoded);
+            pBar.style.width = ((i+1)/tracks.length * 40) + "%";
+        }
+
+        status.innerText = "Łączenie i enkodowanie 320kbps...";
+        const totalLen = buffers.reduce((a, b) => a + b.length, 0);
+        const finalB = ctx.createBuffer(2, totalLen, buffers[0].sampleRate);
+        
+        for (let c = 0; c < 2; c++) {
+            let off = 0;
+            for (let b of buffers) { finalB.getChannelData(c).set(b.getChannelData(c), off); off += b.length; }
+        }
+
+        const encoder = new lamejs.Mp3Encoder(2, finalB.sampleRate, 320);
+        let mp3Chunks = [];
+        const left = finalB.getChannelData(0), right = finalB.getChannelData(1);
+        const lInt = new Int16Array(left.length), rInt = new Int16Array(right.length);
+        
+        for(let i=0; i<left.length; i++) {
+            lInt[i] = left[i] < 0 ? left[i] * 32768 : left[i] * 32767;
+            rInt[i] = right[i] < 0 ? right[i] * 32768 : right[i] * 32767;
+        }
+
+        for (let i = 0; i < lInt.length; i += 1152) {
+            const lc = lInt.subarray(i, i + 1152), rc = rInt.subarray(i, i + 1152);
+            const enc = encoder.encodeBuffer(lc, rc);
+            if (enc.length > 0) mp3Chunks.push(enc);
+            pBar.style.width = (40 + (i/lInt.length * 60)) + "%";
+        }
+        
+        const last = encoder.flush();
+        if (last.length > 0) mp3Chunks.push(last);
+
+        const url = URL.createObjectURL(new Blob(mp3Chunks, { type: 'audio/mp3' }));
+        const a = document.createElement('a'); a.href = url; a.download = "album_320kbps.mp3"; a.click();
+        
+        status.innerText = "Gotowe!";
+        document.getElementById('pContainer').style.display = "none";
+    }
+</script>
+</body>
+</html>        .btn-merge { background: var(--primary); color: var(--bg); width: 100%; font-size: 1.1rem; }
         .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
         #trackList { list-style: none; padding: 0; margin: 20px 0; }
